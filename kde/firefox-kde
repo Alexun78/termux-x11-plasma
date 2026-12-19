@@ -1,0 +1,29 @@
+#!/usr/bin/python3
+"""Firefox sous KDE et XFCE : rendu par la puce graphique, défilement doux, pages protégées. À la fermeture, les réglages d'avant reviennent (le lanceur d'origine reste possible)."""
+import glob, json, os, re, subprocess, sys
+NEUF = {'general.smoothScroll': True, 'gfx.webrender.all': True}
+CLES = ['general.smoothScroll', 'gfx.webrender.all', 'gfx.webrender.software', 'layers.acceleration.disabled', 'layers.acceleration.force-enabled', 'layers.async-pan-zoom.enabled', 'gfx.blacklist.all']
+LIGNE = re.compile(r'^user_pref\("(%s)",.*\n' % '|'.join(map(re.escape, CLES)), re.M)
+def ecrit(p, t):
+    open(p + '.neuf', 'w', encoding='utf-8').write(t); os.replace(p + '.neuf', p)
+def remet(p, g): # les lignes gardées reprennent leur place, quoi que Firefox ait écrit
+    if os.path.exists(g): ecrit(p, LIGNE.sub('', open(p, encoding='utf-8').read()) + open(g, encoding='utf-8').read()); os.remove(g)
+def pose(p, g):
+    remet(p, g) # une fermeture brutale la dernière fois
+    t = open(p, encoding='utf-8').read(); open(g, 'w', encoding='utf-8').write(''.join(m.group(0) for m in LIGNE.finditer(t)))
+    ecrit(p, LIGNE.sub('', t) + ''.join(f'user_pref("{c}", {json.dumps(v)});\n' for c, v in NEUF.items()))
+def tourne():
+    for c in glob.glob('/proc/[0-9]*/comm'):
+        try:
+            if open(c).read().strip() == 'firefox' and os.stat(c).st_uid == os.getuid(): return True
+        except OSError: pass
+if __name__ == '__main__':
+    for v in ('MOZ_X11_EGL', 'MOZ_X11_SHM', 'MOZ_DISABLE_CONTENT_SANDBOX'): os.environ.pop(v, None)
+    if 'WAYLAND_DISPLAY' not in os.environ: os.environ['MOZ_ENABLE_WAYLAND'] = '0'; os.environ.setdefault('LD_PRELOAD', '/home/alex/projets/kde-wayland/adapte-kgsl.so') # XFCE
+    os.environ['FD_MESA_DEBUG'] = 'sysmem'; cmd = ['/usr/lib/firefox/firefox', *sys.argv[1:]]
+    profils = glob.glob(os.path.expanduser('~/.config/mozilla/firefox/*.default-release/prefs.js'))
+    if len(profils) != 1 or tourne(): os.execv(cmd[0], cmd)
+    p = profils[0]; g = p + '.avant-kde'; pose(p, g)
+    try: subprocess.call(cmd)
+    finally:
+        if not tourne(): remet(p, g)

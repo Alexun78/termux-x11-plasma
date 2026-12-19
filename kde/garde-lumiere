@@ -1,0 +1,24 @@
+#!/bin/bash
+# Dans KDE : relie la réglette de luminosité (écran de la tablette) à celle d'Android, dans les deux sens. Côté Android : lumiere.sh.
+D=${LUM_D:-/opt/lumiere}; B=${LUM_B:-/sys/class/backlight/panel0-backlight/brightness}; S=org.kde.ScreenBrightness; O=/org/kde/ScreenBrightness
+appel() { gdbus call --session --dest $S --object-path "$@" 2>/dev/null; }
+exec {rien}<> <(:); attend() { read -t "$1" -u "$rien"; }
+for ((i = 0; i < 120; i++)); do n=$(appel $O --method org.freedesktop.DBus.Properties.Get $S DisplaysDBusNames | grep -o "display[0-9]*" | head -1); [ -n "$n" ] && break; attend 0.5; done
+[ -n "$n" ] || { echo "garde-lumiere: pas de reglette" >&2; exit 1; }
+lit() { appel $O/$n --method org.freedesktop.DBus.Properties.Get $S.Display "$1" | grep -oE '[0-9]+>' | tr -d '>'; }
+max=$(lit MaxBrightness); [ "${max:-0}" -gt 0 ] || exit 1
+met() { appel $O/$n --method $S.Display.SetBrightness $(($1 * max / 100)) 1 > /dev/null; } # 1 : sans l'afficher à l'écran
+exec {m}< <(exec gdbus monitor --session --dest $S 2>/dev/null)
+read -r memo < "$B"; read -r a < $D/android; kde=$a; met "$a"; der=$SECONDS; echo "garde-lumiere: pret $n max $max, Android a $a %" >&2
+while :; do
+    if read -r -t 2 -u "$m" l; then
+        [[ $l =~ BrightnessChanged\ \(\'$n\',\ ([0-9]+) ]] || continue
+        v=$(((BASH_REMATCH[1] * 100 + max / 2) / max)); ((v < 1)) && v=1
+        [ "$v" = "$kde" ] || { kde=$v; der=$SECONDS; echo "$v" > $D/voulu; }
+    elif (($? <= 128)); then break # la session est finie
+    else
+        read -r b < "$B"; [ "$b" = "$memo" ] && continue
+        memo=$b; ((SECONDS - der < 4)) && continue # c'est nous
+        echo 1 > $D/demande; attend 0.7; read -r a < $D/android; [ -n "$a" ] && [ "$a" != "$kde" ] && { kde=$a; met "$a"; }
+    fi
+done

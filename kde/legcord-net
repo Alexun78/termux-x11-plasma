@@ -1,0 +1,5 @@
+#!/bin/sh
+# Legcord sans défaut d'image sur Adreno 840 : le pilote en dessin direct (sysmem) évite les blocs mélangés, mais brouille les formes
+# vectorielles que Chromium dessine avec la puce ; elles le sont donc par le processeur.
+export FD_MESA_DEBUG=sysmem MESA_LOADER_DRIVER_OVERRIDE=kgsl TU_DEBUG=noconform
+exec /home/alex/Legcord/AppRun --disable-gpu-rasterization "$@"

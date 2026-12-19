@@ -1,0 +1,3 @@
+#!/bin/bash
+# Depuis KDE : lance un programme de l'Arch principal (Firefox, Discord...) sur ce bureau.
+for v in DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR XDG_ACTIVATION_TOKEN TZ; do printf 'export %s=%q; ' "$v" "${!v}"; done | cat - <(printf 'exec '; printf '%q ' "$@") | base64 -w0 | { read -r l; echo "$l"; } > "$XDG_RUNTIME_DIR/arch"
