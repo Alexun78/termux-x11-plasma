@@ -1,0 +1,5 @@
+#!/bin/sh
+# Legcord without picture faults on Adreno 840: direct rendering (sysmem) avoids the shuffled blocks, but scrambles the vector shapes
+# that Chromium draws with the GPU; so the CPU draws those.
+export FD_MESA_DEBUG=sysmem MESA_LOADER_DRIVER_OVERRIDE=kgsl TU_DEBUG=noconform
+exec /home/user/Legcord/AppRun --disable-gpu-rasterization "$@"

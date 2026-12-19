@@ -1,5 +1,0 @@
-{
-    "KPackageStructure": "KWin/Script",
-    "KPlugin": { "Description": "Glisser une fenêtre sur un bord : plein écran, ou choisir une case et compléter avec les autres fenêtres (Super+Z au clavier)", "Icon": "preferences-system-windows", "Id": "dispositions", "License": "MIT", "Name": "Dispositions de fenêtres" },
-    "X-Plasma-API": "declarativescript"
-}

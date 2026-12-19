@@ -1,0 +1,24 @@
+#!/bin/bash
+# In Plasma: links the brightness slider (tablet screen) to Android's, both ways. Android side: android-brightness.sh.
+D=${BRIGHTNESS_DIR:-/opt/brightness}; B=${BRIGHTNESS_NODE:-/sys/class/backlight/panel0-backlight/brightness}; S=org.kde.ScreenBrightness; O=/org/kde/ScreenBrightness
+call() { gdbus call --session --dest $S --object-path "$@" 2>/dev/null; }
+exec {idle}<> <(:); pause() { read -t "$1" -u "$idle"; }
+for ((i = 0; i < 120; i++)); do n=$(call $O --method org.freedesktop.DBus.Properties.Get $S DisplaysDBusNames | grep -o "display[0-9]*" | head -1); [ -n "$n" ] && break; pause 0.5; done
+[ -n "$n" ] || { echo "brightness-bridge: no slider" >&2; exit 1; }
+get() { call $O/$n --method org.freedesktop.DBus.Properties.Get $S.Display "$1" | grep -oE '[0-9]+>' | tr -d '>'; }
+max=$(get MaxBrightness); [ "${max:-0}" -gt 0 ] || exit 1
+set_to() { call $O/$n --method $S.Display.SetBrightness $(($1 * max / 100)) 1 > /dev/null; } # 1: no on-screen display
+exec {m}< <(exec gdbus monitor --session --dest $S 2>/dev/null)
+read -r seen < "$B"; read -r a < $D/android; kde=$a; set_to "$a"; last=$SECONDS; echo "brightness-bridge: ready, $n max $max, Android at $a %" >&2
+while :; do
+    if read -r -t 2 -u "$m" l; then
+        [[ $l =~ BrightnessChanged\ \(\'$n\',\ ([0-9]+) ]] || continue
+        v=$(((BASH_REMATCH[1] * 100 + max / 2) / max)); ((v < 1)) && v=1
+        [ "$v" = "$kde" ] || { kde=$v; last=$SECONDS; echo "$v" > $D/wanted; }
+    elif (($? <= 128)); then break # the session is over
+    else
+        read -r b < "$B"; [ "$b" = "$seen" ] && continue
+        seen=$b; ((SECONDS - last < 4)) && continue # that was us
+        echo 1 > $D/ask; pause 0.7; read -r a < $D/android; [ -n "$a" ] && [ "$a" != "$kde" ] && { kde=$a; set_to "$a"; }
+    fi
+done
