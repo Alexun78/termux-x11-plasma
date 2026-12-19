@@ -1,4 +1,5 @@
-// Dessine hors écran comme un menu (rectangles, images, redessins partiels), relit et compare point par point à l'image calculée par le processeur.
+// Draws off screen like a menu (rectangles, partial redraws, a copy through a texture), reads back and compares every pixel with a CPU copy.
+// cc -O2 tiles.c -o tiles -lEGL -lGLESv2 -lm ; FD_MESA_DEBUG=gmem ./tiles 4 gmem   (seconds, label)
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
@@ -16,9 +17,9 @@ static unsigned *A,*B,*L,*I; static int W,H; static GLuint p,uP,uC,uT,uS;
 static void quad(int x,int y,int w,int h,unsigned c,int tex){glUniform4f(uP,2.f*x/W-1,2.f*y/H-1,2.f*w/W,2.f*h/H);glUniform4f(uC,(c&255)/255.f,(c>>8&255)/255.f,(c>>16&255)/255.f,1);glUniform1i(uS,tex);glDrawArrays(GL_TRIANGLE_STRIP,0,4);}
 static void cpu(unsigned*d,int x,int y,int w,int h,unsigned c,int sx,int sy,int sw,int sh_){for(int j=y;j<y+h;j++)if(j>=sy&&j<sy+sh_&&j<H)for(int i=x;i<x+w;i++)if(i>=sx&&i<sx+sw&&i<W)d[j*W+i]=c|0xff000000u;}
 int main(int c,char**v){double dur=atof(v[1])*1e3;const char*nom=v[2];
- PFNEGLGETPLATFORMDISPLAYEXTPROC gp=(void*)eglGetProcAddress("eglGetPlatformDisplayEXT");EGLDisplay d=gp(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,0);if(!eglInitialize(d,0,0)){puts("pas d'affichage");return 1;}
- eglBindAPI(EGL_OPENGL_ES_API);EGLint at[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};EGLContext x=eglCreateContext(d,EGL_NO_CONFIG_KHR,0,at);if(!eglMakeCurrent(d,0,0,x)){puts("pas de contexte");return 1;}
- const char*r=(const char*)glGetString(GL_RENDERER);if(strstr(r,"llvmpipe")){puts("rendu logiciel : essai sans valeur");return 1;}
+ PFNEGLGETPLATFORMDISPLAYEXTPROC gp=(void*)eglGetProcAddress("eglGetPlatformDisplayEXT");EGLDisplay d=gp(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,0);if(!eglInitialize(d,0,0)){puts("no display");return 1;}
+ eglBindAPI(EGL_OPENGL_ES_API);EGLint at[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};EGLContext x=eglCreateContext(d,EGL_NO_CONFIG_KHR,0,at);if(!eglMakeCurrent(d,0,0,x)){puts("no context");return 1;}
+ const char*r=(const char*)glGetString(GL_RENDERER);if(strstr(r,"llvmpipe")){puts("software rendering: test is meaningless");return 1;}
  p=glCreateProgram();glAttachShader(p,sh(GL_VERTEX_SHADER,"#version 300 es\nuniform vec4 P;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);gl_Position=vec4(P.xy+q*P.zw,0,1);}"));
  glAttachShader(p,sh(GL_FRAGMENT_SHADER,"#version 300 es\nprecision highp float;uniform vec4 C;uniform int S;uniform sampler2D T;out vec4 o;void main(){o=S==1?vec4(texelFetch(T,ivec2(gl_FragCoord.xy),0).rgb,1.):C;}"));glLinkProgram(p);glUseProgram(p);uP=glGetUniformLocation(p,"P");uC=glGetUniformLocation(p,"C");uS=glGetUniformLocation(p,"S");GLuint va;glGenVertexArrays(1,&va);glBindVertexArray(va);glEnable(GL_SCISSOR_TEST);
  A=malloc(MW*MH*4);B=malloc(MW*MH*4);L=malloc(MW*MH*4);unsigned long img=0,bad=0,pts=0;double t0=t(),dess=0;int dit=0;
@@ -31,6 +32,6 @@ int main(int c,char**v){double dur=atof(v[1])*1e3;const char*nom=v[2];
    if(al(2)){glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glBindTexture(GL_TEXTURE_2D,tx[0]);if(!q)glScissor(0,0,W,H);quad(0,0,W,H,0,1);if(al(2))glFlush();}}
   glBindFramebuffer(GL_FRAMEBUFFER,fb[1]);glBindTexture(GL_TEXTURE_2D,tx[0]);glScissor(0,0,W,H);quad(0,0,W,H,0,1);glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,L);dess+=t()-a;
   unsigned long f=0;int x0=W,y0=H,x1=0,y1=0;for(int i=0;i<W*H;i++)if(L[i]!=A[i]){f++;int X=i%W,Y=i/W;if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y;}
-  img++;if(f){bad++;pts+=f;if(dit++<4)printf("   fausse : image %u de %dx%d, %lu points, zone %d,%d -> %d,%d, %d passes\n",n,W,H,f,x0,y0,x1,y1,passes);}
+  img++;if(f){bad++;pts+=f;if(dit++<4)printf("   wrong: image %u, %dx%d, %lu pixels, area %d,%d -> %d,%d, %d passes\n",n,W,H,f,x0,y0,x1,y1,passes);}
   glDeleteFramebuffers(2,fb);glDeleteTextures(2,tx);}
- printf("%-10s %lu images, %lu fausses (%.2f %%), %lu points faux, %.2f ms par image | %s\n",nom,img,bad,100.*bad/img,pts,dess/img,r);return 0;}
+ printf("%-10s %lu images, %lu wrong (%.2f %%), %lu wrong pixels, %.2f ms per image | %s\n",nom,img,bad,100.*bad/img,pts,dess/img,r);return 0;}
